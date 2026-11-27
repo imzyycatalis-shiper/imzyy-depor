@@ -13,6 +13,7 @@ jobs:
   build:
     name: Build AI Assistant Galaxy APK
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -23,21 +24,44 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Use the Android SDK preinstalled on GitHub's Ubuntu runner.
-      # Do not call setup-android: earlier runs failed resolving obsolete "tools".
       - name: Configure Android SDK
         shell: bash
         run: |
           set -euo pipefail
+
           if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
-            echo "ANDROID_HOME is unavailable on this runner."
+            echo "ERROR: Android SDK directory not found."
             env | sort | grep -E 'ANDROID|JAVA_HOME' || true
             exit 1
           fi
+
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           echo "Android SDK: $ANDROID_HOME"
-          command -v sdkmanager
-          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          sdkmanager --sdk_root="$ANDROID_HOME" \
+
+          SDKMANAGER=""
+          if [ -d "$ANDROID_HOME/cmdline-tools" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          fi
+
+          if [ -z "$SDKMANAGER" ] && [ -d "$ANDROID_HOME/tools" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager executable not found."
+            find "$ANDROID_HOME" -maxdepth 5 -type f -name sdkmanager -print 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "Using SDK Manager: $SDKMANAGER"
+          chmod +x "$SDKMANAGER"
+          export PATH="$(dirname "$SDKMANAGER"):$ANDROID_HOME/platform-tools:$PATH"
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          set -o pipefail
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
