@@ -1,4 +1,4 @@
-name: GalaxyAutopilot Android Build
+name: AI Assistant Galaxy Build
 
 on:
   workflow_dispatch:
@@ -11,10 +11,10 @@ permissions:
 
 jobs:
   build:
-    name: Build GalaxyAutopilot APK
+    name: Build AI Assistant Galaxy APK
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout GalaxyAutopilot source
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Set up Java 17
@@ -23,32 +23,41 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools'
-
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      # Use the Android SDK preinstalled on GitHub's Ubuntu runner.
+      # Do not call setup-android: earlier runs failed resolving obsolete "tools".
+      - name: Configure Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
+            echo "ANDROID_HOME is unavailable on this runner."
+            env | sort | grep -E 'ANDROID|JAVA_HOME' || true
+            exit 1
+          fi
+          echo "Android SDK: $ANDROID_HOME"
+          command -v sdkmanager
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          sdkmanager --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Verify Android project
+      - name: Verify project structure
         shell: bash
         run: |
           set -euo pipefail
           test -f settings.gradle.kts
           test -f build.gradle.kts
           test -f app/build.gradle.kts
-          echo "Project root:"
-          pwd
-          echo "Gradle:"
+          test -f app/src/main/AndroidManifest.xml
+          echo "Project structure OK"
+          java -version
           gradle --version
-          echo "Android SDK:"
-          sdkmanager --list_installed
 
       - name: Build debug APK
         shell: bash
@@ -60,7 +69,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: galaxy-autopilot-debug-apk
+          name: ai-assistant-galaxy-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -68,6 +77,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: galaxy-autopilot-build-log
+          name: ai-assistant-galaxy-build-log
           path: build.log
           if-no-files-found: ignore
